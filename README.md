@@ -1,23 +1,54 @@
 # GlideDesk
 
-A supervised desktop assistant for Windows. Ask where to click, follow a highlighted target, or review one proposed mouse or keyboard action at a time. Written in C# with Windows Forms and System.Speech.
+A floating Windows assistant for navigating the desktop by voice or text. Drag **Glide** to move the bar. Use **Options** for controls and **Fold** to return to the compact view.
 
-![GlideDesk main window](preview.png)
+![Floating command bar](bar.png)
 
-## Try it in a minute
+## Start without a key
 
-On 64-bit Windows 10 or 11 with .NET Framework 4.8 and Windows speech components, download and extract this repository. From PowerShell in the extracted folder run
+Download and extract the source on 64-bit Windows 10 or 11 with .NET Framework 4.8 and Windows speech components. Open PowerShell in that folder and run
 
 ```powershell
 .\build.cmd test
 .\GlideDesk.exe
 ```
 
-The build uses the Windows .NET Framework compiler. No NuGet packages are required. Select **Demo** to see the target ring without taking a screenshot or calling a model.
+Select **Options → Guide**, enter **next tab** and press Enter. You should see the keyboard shortcut without uploading a screenshot. Select **Smart** to run supported browser shortcuts, or choose **Demo** to see the target marker.
 
-## No key? Try a shortcut
+![Expanded options and controls](preview.png)
 
-Type **next tab** and press **Ctrl+Enter**. Guide explains the shortcut locally. To perform it, bring your browser to the foreground, return to GlideDesk with **Ctrl+Alt+G**, select **Supervised**, and start the command. Check the application shown in the approval dialog. The shortcut stops if the foreground window changes. Shortcut success means the key was sent, not that the destination handled it.
+## Decide what GlideDesk can do
+
+| Mode | Behavior |
+| --- | --- |
+| Smart (default) | Runs listed browser navigation shortcuts in recognized browsers. Allows up to two model-suggested scrolls in a foreground browser per vision task with a 1.2 second warning. Move the pointer during the warning to cancel. Clicks, text, model-proposed key presses and other actions require review. |
+| Guide | Explains and points. You perform every step. |
+| Dry run | Previews one proposed step without sending input. Vision previews still share the selected screen. |
+| Supervised | Requires confirmation for each action, including local shortcuts. |
+
+**Ctrl+Alt+S** stops the task and microphone. **Ctrl+Alt+G** cancels and focuses the task field. **Enter** runs the current task. For a browser shortcut, bring the intended browser forward before focusing GlideDesk. Check that the correct tab is active. Process-name checks cannot verify the page.
+
+## Voice and Wispr Flow
+
+The microphone starts off. Choose **Options → Voice input**. **Ctrl+Alt+D** activates the current voice option. Windows recognition uses an installed desktop speech recognizer. Install English speech support if needed.
+
+| Choice | How to use it |
+| --- | --- |
+| Push to talk | Hold **Mic**, speak, release and review the transcript. Press Enter to run. The hotkey starts or cancels one utterance. |
+| Continuous | Select **Mic** to accept successive utterances while idle. Each recognized request starts a new task. Say **stop** to mute or use the stop shortcut. |
+| Hey Glide | Select **Mic**, then say **Hey Glide, next tab**. Alternatively say **Hey Glide**, then give one request within six seconds. |
+| Wispr Flow | Select **Mic** to focus the task field. Use your installed [Flow](https://wisprflow.ai/) dictation shortcut, check the text, then press Enter. Flow operates separately under its own privacy settings and plan limits. |
+
+Continuous and wake modes listen locally while **Live** is visible. They can mishear nearby speech. Use Guide first. The wake phrase is checked against recognized text. These modes do not stream audio to Gemini. During an active task, voice accepts stop rather than replanning. **Speak replies** uses local Windows text-to-speech. Avoid private information when others can hear you.
+
+## Keep costs at zero
+
+- Gemini is optional. Use a [Google AI Studio key](https://aistudio.google.com/apikey) belonging to a **free-tier project without a linked billing account**. Check [billing](https://ai.google.dev/gemini-api/docs/billing) yourself before ticking the box. GlideDesk cannot inspect account billing. The checkbox is a local declaration, not a spending cap. It resets when the key changes. No paid OpenAI endpoint is enabled in this build.
+- **Test** sends a synthetic blue circle and fixed prompt. A vision task requests permission to send your selected display, instructions and step history. A task has up to eight observations. Free quotas and model availability may change.
+- To use local vision, install [Ollama](https://ollama.com/download/windows) and run `ollama pull qwen3-vl:4b`. Select **Ollama** to use the local endpoint directly. On a Gemini HTTP 429 response during a task, GlideDesk offers to retry the current frame and continue that task through local Ollama. Declining ends the task. The key is never forwarded. Use a trusted local server and a locally downloaded model. Cloud-tagged model names are blocked.
+- Keys are kept in memory. Switching providers clears the key. **Save** writes custom instructions only to `%LOCALAPPDATA%\GlideDesk\preferences.txt`. Keep secrets out of preferences and task text.
+
+## Offline shortcuts
 
 | Local phrases | Where they work |
 | --- | --- |
@@ -26,42 +57,12 @@ Type **next tab** and press **Ctrl+Enter**. Guide explains the shortcut locally.
 | new tab, next tab, previous tab | Chrome, Edge, Firefox, Brave, Opera and Vivaldi |
 | zoom in, zoom out, reset zoom, find on page | Same browsers |
 
-Exact phrases ignore case, extra whitespace and trailing periods. The label above the task field shows **OFFLINE** or **VISION**. Local commands bypass screenshots and model calls. Other tasks require screen consent and a provider. Browser checks use the process name and cannot verify the selected tab.
+Exact phrases ignore case, extra whitespace and trailing periods. The label in Options shows **OFFLINE** or **VISION**. Local commands bypass screenshots and model calls. Other tasks require screen consent and a provider. Browser checks use the process name and cannot verify the selected tab.
 
-## Choose a mode
+Smart still asks before **new tab** and **find on page**. Local shortcuts target the foreground app. The display selector only affects vision tasks.
 
-- **Guide** gives instructions and can mark the target. Perform each step yourself.
-- **Dry run** previews one proposed step and stops without clicking or typing. Vision previews still send the selected display to the model.
-- **Supervised** requires approval before sending input. Moving the mouse during the final delay cancels a vision action. Movement during text entry interrupts it and may leave a partial entry.
+## Limits and testing
 
-Select one display for vision tasks. Reopen the app after changing monitor layout. Keep the intended window on the selected monitor. The display selector does not restrict local keyboard shortcuts, which use the foreground window. **Speak replies** reads guidance and answers using Windows speech synthesis. Keep it off around private information. **Ctrl+Alt+D** starts or cancels single-utterance dictation. **Stop** cancels speech and pending work.
+This experimental assistant captures one display at a time. Reopen it after changing monitor layout. Gemini receives the entire selected display when you authorize vision. Close sensitive windows and notifications beforehand. Do not use it for payments, credentials, deletion or privileged apps. Stop cannot recall submitted data or undo previous input. Duplicate JPEGs end a task early. A moving clock can defeat this check.
 
-## Connect a vision model
-
-- **Gemini (default)** — Get a [Gemini API key](https://aistudio.google.com/apikey) for your project. Leave Gemini selected, paste your key into the masked box beside `gemini-3.8-flash`, then click **Test**. The test sends a generated blue circle and a fixed prompt to the selected model. It never captures your screen or uses your preferences. A successful check identifies the blue circle. Check your [API limits](https://aistudio.google.com/rate-limit) and billing separately from your Gemini app subscription.
-- **Local** — Install [Ollama](https://ollama.com/download/windows), start it and run `ollama pull qwen3-vl:4b`. The left field should match the installed model. The app expects an OpenAI-compatible vision chat endpoint on 127.0.0.1 port 11434 with JSON output support. Performance depends on your hardware.
-- **Cloud** — Select **OpenAI**, enter your API key in the masked right field and choose a vision model supporting Chat Completions and JSON mode. API usage is billed separately. The key is kept in memory only. Never put keys in the task or preferences.
-
-Changing providers clears the key field. Keys stay in memory for this session. There is no automatic fallback to another service. Gemini requests use [Google’s OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai) directly. No OpenAI account is needed for Gemini. A test uses one API request. Each task can use up to 12 more.
-
-## First task
-
-1. Open a blank Notepad document on the selected monitor. Close private windows and notifications.
-2. Select **Guide**. Type “Show me where to open the File menu” or choose **Dictate** and speak one sentence. Check the transcript.
-3. Press **Start** and review the screen-sharing prompt. Follow the ring manually, then choose **I did it** for another observation.
-4. For assisted editing, select **Supervised** before starting a new task. Try “Type Hello in the blank document, then stop.” Inspect the proposed action and target before approval.
-5. **Ctrl+Alt+S** stops the session. **Ctrl+Alt+G** interrupts and brings back the panel. Editing your task cancels the current plan. **Save** stores only custom instructions in `%LOCALAPPDATA%\GlideDesk\preferences.txt`.
-
-## How it works
-
-Desktop.cs hides the floating panel and captures the selected display. Planner.cs sends the resized JPEG, instructions and step history to the selected endpoint. It parses one JSON decision and checks the action type, coordinates, key names and text length. The UI blocks control in guide mode. In action mode it checks foreground focus and compares the area around pointer targets before applying an approved step. Each new observation repeats the cycle, up to 12 per task. An identical consecutive JPEG stops the task before another upload. A changed clock or animation may defeat that check.
-
-## Limits and privacy
-
-This is an experimental personal project. Models can misread controls, follow malicious on-screen instructions or miss changes within a window. Approval and visual checks are imperfect. Avoid terminals, private data, credentials, payments, destructive actions and elevated windows. Stop cannot undo an action or recall data already sent. Cloud tasks transmit the whole selected display to the provider you select (Google or OpenAI). Avoid private information, especially on free tiers where inputs may be used to improve products. GlideDesk does not save screen images to disk.
-
-Speech requires an installed Windows recognizer for your language. Dictation uses one utterance at a time. There is no continuous voice streaming, unattended execution, drag support or simultaneous multi-display capture. Text entry uses Windows SendKeys and may vary by layout. A shortcut conflict is reported on startup.
-
-## Verification
-
-`build.cmd test` constructs the form offscreen and runs offline fixtures for model response decoding, coordinate mapping, malformed actions, disallowed keys, multiline text rejection request formatting, endpoint selection sample image generation, shortcut matching, browser restrictions and offline Guide and Dry run behavior. These checks do not exercise a live model, microphone or actual desktop input.
+`build.cmd test` exercises compact and expanded form layout, shortcut rules, wake-phrase parsing, simulated voice requests, mode boundaries, billing confirmation, model restrictions, coordinates and synthetic model responses. It needs no microphone, provider or desktop interaction. The optional `GlideDesk.exe --speech-test` checks an installed desktop recognizer with an emulated phrase (exit 0 for success, 18 for unavailable or failed). Live audio, model behavior and physical input still require device testing.

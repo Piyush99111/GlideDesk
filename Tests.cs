@@ -18,7 +18,7 @@ static class Tests {
             var body=Planner.Body("mock","test","AAAA",true);
             if(!body.Contains("GUIDE") || !body.Contains("base64,AAAA"))return 3;
             if(Planner.Endpoint("Gemini")!="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")return 5;
-            if(new Uri(Planner.Endpoint("OpenAI")).Host!="api.openai.com" || !new Uri(Planner.Endpoint("Ollama")).IsLoopback)return 6;
+            if(!new Uri(Planner.Endpoint("Ollama")).IsLoopback)return 6;
             try{Planner.Endpoint("other");return 7;}catch(ArgumentException){}
             using(var stream=new System.IO.MemoryStream(Convert.FromBase64String(Desktop.Sample())))
             using(var b=new Bitmap(stream))if(b.GetPixel(128,128).B<240 || b.GetPixel(128,128).R>20)return 8;
@@ -33,6 +33,13 @@ static class Tests {
                 if(Shortcut.Match(phrase)!=null)return 11;
             if(Shortcut.Match("  NEXT   tab. ").Keys!="^{TAB}" || Shortcut.Match("page down").Keys!="{PGDN}")return 12;
             if(Shortcut.Match("new tab").Allowed("fakechrome") || !Shortcut.Match("scroll up").Allowed("notepad"))return 13;
+            if(Desktop.Interpret("Hey Glide, next tab.",true,0.9f)!="next tab" ||
+               Desktop.Interpret("new tab",true,1)!="" || Desktop.Interpret("next tab",false,0.2f)!="" ||
+               Desktop.Interpret("stop",true,0.1f)!="stop")return 14;
+            if(Shortcut.Match("new tab").Automatic("chrome") || Shortcut.Match("page up").Automatic("cmd") ||
+               !Shortcut.Match("next tab").Automatic("msedge"))return 15;
+            if(Planner.ValidModel("OpenAI","paid") || Planner.ValidModel("Gemini","other") ||
+               Planner.ValidModel("Ollama","foo:cloud") || !Planner.ValidModel("Ollama","qwen3-vl:4b"))return 17;
             return 0;
         }catch(Exception){return 4;}
     }

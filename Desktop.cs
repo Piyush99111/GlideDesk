@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Diagnostics;
 
-class Desktop : Form {
+partial class Desktop : Form {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
@@ -37,7 +37,7 @@ class Desktop : Form {
         return false;
     }
     void Say(string text){
-        if(!spoken.Checked || speech!=null)return;
+        if(!spoken.Checked || (speech!=null && !sticky))return;
         try {
             if(voice==null)voice=new System.Speech.Synthesis.SpeechSynthesizer();
             voice.SpeakAsyncCancelAll();
@@ -45,10 +45,12 @@ class Desktop : Form {
         }catch{spoken.Checked=false;output.AppendText("\r\nWindows voice unavailable.");}
     }
     void Quiet(){if(voice!=null)try{voice.SpeakAsyncCancelAll();}catch{}}
-    void Finish(string text){Stop(text);Say(text);}
+    void Finish(string text){Stop(text,true);Say(text);}
     void LockSetup(bool locked){
+        free.Enabled=!locked && provider.Text=="Gemini";
         check.Enabled=save.Enabled=mode.Enabled=display.Enabled=provider.Enabled=model.Enabled=prefs.Enabled=!locked;
-        secret.Enabled=!locked && provider.Text!="Ollama";
+        secret.Enabled=!locked && provider.Text=="Gemini";
+        model.Enabled=!locked && provider.Text=="Ollama";
     }
     ComboBox provider;
     Button check;
@@ -74,14 +76,15 @@ class Desktop : Form {
         var b=Put(new Button(),name,x,y,w,35);b.Click+=fn;return b;
     }
     Desktop(bool testing=false) {
+        inTest=testing;
         Text="GlideDesk   /   Windows assistant"; TopMost=true;
-        AutoScaleMode=AutoScaleMode.None; FormBorderStyle=FormBorderStyle.FixedSingle;
+        AutoScaleMode=AutoScaleMode.None; FormBorderStyle=FormBorderStyle.None;
         MaximizeBox=false; BackColor=Ink; Font=new Font("Segoe UI",10);
         ClientSize=new Size(490,530);
         var brand=Put(new Label(),"GLIDE  /  DESK",18,14,165,28);
         brand.Font=new Font("Segoe UI",13,FontStyle.Bold);brand.ForeColor=Mint;brand.BackColor=Ink;
         mode=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",180,11,135,30);
-        mode.Items.AddRange(new object[]{"Guide","Dry run","Supervised"});
+        mode.Items.AddRange(new object[]{"Guide","Dry run","Supervised","Smart"});
         mode.SelectedIndex=0;mode.AccessibleName="Control mode";
         display=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",18,128,267,30);
         display.AccessibleName="Display to share";
@@ -95,7 +98,7 @@ class Desktop : Form {
         route=Put(new Label(),"",18,164,453,28);
         route.BackColor=Ink;route.ForeColor=Mint;
         provider=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",325,11,146,30);
-        provider.Items.AddRange(new object[]{"Gemini","Ollama","OpenAI"});
+        provider.Items.AddRange(new object[]{"Gemini","Ollama"});
         provider.AccessibleName="Model provider";
         model=Put(new TextBox(),"",18,52,163,27);
         secret=Put(new TextBox(),"",190,52,190,27);secret.UseSystemPasswordChar=true;
@@ -103,10 +106,11 @@ class Desktop : Form {
         check=Btn("Test",390,49,81,delegate {TestProvider();});
         provider.SelectedIndexChanged+=delegate {
             string name=provider.Text;
-            secret.Clear();secret.Enabled=name!="Ollama";
+            secret.Clear();free.Checked=false;
             secret.AccessibleName=name+" API key";
-            model.Text=name=="Gemini"?"gemini-3.8-flash":name=="OpenAI"?"gpt-4o-mini":"qwen3-vl:4b";
-            output.Text=secret.Enabled?"Enter your "+name+" API key beside the model. Test sends a sample image only. API charges may apply.\r\nType a task or use Dictate. Demo works offline.":"Start Ollama with a vision model. Select Test to send a sample image to this PC.";
+            model.Text=name=="Gemini"?"gemini-3.8-flash":"qwen3-vl:4b";
+            LockSetup(false);
+            output.Text=name=="Gemini"?"Use a Gemini key from an unbilled project. For a quick offline test, enter 'next tab' and press Enter.":"Start Ollama with a local vision model. Cloud model tags are blocked.";
         };
         prefs=Put(new TextBox(),!testing && File.Exists(config)?File.ReadAllText(config):"Give concise instructions in English.",18,88,366,26);
         prefs.AccessibleName="Custom instructions";
@@ -114,7 +118,7 @@ class Desktop : Form {
             try {Directory.CreateDirectory(Path.GetDirectoryName(config));File.WriteAllText(config,prefs.Text);output.Text="Instructions saved locally.";}
             catch(Exception ex){output.Text=ex.Message;}
         });
-        input=Put(new TextBox{Multiline=true,ScrollBars=ScrollBars.Vertical},"",18,192,453,65);
+        input=Put(new TextBox{Multiline=false},"",18,192,453,65);
         input.AccessibleName="Task or correction";
         input.TextChanged+=delegate {
             route.Text=String.IsNullOrWhiteSpace(input.Text)?"Try 'next tab' or 'scroll down' offline":
@@ -122,26 +126,30 @@ class Desktop : Form {
         };
         route.Text="Try 'next tab' or 'scroll down' offline";
         input.KeyDown+=delegate(object sender,KeyEventArgs e){
-            if(e.Control && e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;StartTask();}
+            if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;StartTask();}
         }; input.TextChanged+=delegate {if(active!=null)Stop("Task edited. Press Start to re-plan.");};
-        mic=Btn("Dictate",18,269,99,delegate {Dictate();});
+        mic=Btn("Mic",18,269,99,delegate {});
         run=Btn("Start",125,269,130,delegate {StartTask();});run.BackColor=Mint;run.ForeColor=Ink;
         Btn("Stop",263,269,95,delegate {Stop("Stopped. No further steps.");}).ForeColor=Color.LightSalmon;
-        Btn("Demo",366,269,105,delegate {Stop("Demo • This ring marks the Start button. No screen capture or model used.");Mark(run.PointToScreen(new Point(65,17)));});
+        Btn("Demo",366,269,105,delegate {Stop("Demo • This ring marks the Start button. No screen capture or model used.");Mark(run.PointToScreen(new Point(26,17)));});
         output=Put(new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical},
             "Write a task above or select Dictate. Guide only shows where to act. Uncheck it to approve individual actions.\r\nLocal mode requires Ollama. Try Demo without a model.",18,317,453,114);
         approve=Btn("Approve step",18,444,214,delegate {Apply();});approve.Enabled=false;
         var hint=Put(new Label(),"Ctrl+Alt+G   Show\r\nCtrl+Alt+S   Stop",248,439,223,52);
         var help=Put(new Label(),"Ctrl+Enter   Start       Ctrl+Alt+D   Dictate",18,493,453,30);help.BackColor=Ink;help.ForeColor=Mint;hint.BackColor=Ink;hint.ForeColor=Mint;
+        BuildBar(brand,hint,help);
         provider.SelectedIndex=0;
+        mode.SelectedIndex=3;
+        output.Text="Smart runs simple browser navigation locally. Other actions require review. Select Options for voice and models.";
         mode.SelectedIndexChanged+=delegate {
             output.Text=Guide?"Follow the instructions yourself. GlideDesk will only point and explain.":
                 Preview?"Preview one proposed action without sending any mouse or keyboard input. Vision tasks still share the selected display.":
+                Smart?"Smart runs local browser navigation and limited scrolling. Review all clicks, text and other keys.":
                 "Review the target and approve each step. Never approve sensitive actions.";
         };
         if(testing)return; Shown+=delegate {
             if(!RegisterHotKey(Handle,1,3,71) | !RegisterHotKey(Handle,2,3,83) | !RegisterHotKey(Handle,3,0x4003,68))
-                output.AppendText("\r\nShortcut conflict. Use the window buttons.");
+                {Expand();output.AppendText("\r\nShortcut conflict. Use the window buttons.");}
             input.Focus();
         };
         FormClosing+=delegate {Stop("");UnregisterHotKey(Handle,1);UnregisterHotKey(Handle,2);UnregisterHotKey(Handle,3);if(voice!=null)voice.Dispose();};
@@ -149,8 +157,8 @@ class Desktop : Form {
     protected override void WndProc(ref Message m) {
         if(m.Msg==0x312) {
             if(m.WParam.ToInt32()==2) Stop("Stopped via shortcut.");
-            else if(m.WParam.ToInt32()==3){Reveal();Dictate();}
-            else {Stop("Paused. Edit your task and start again.");Reveal();}
+            else if(m.WParam.ToInt32()==3){Reveal();ToggleMic();}
+            else {Stop("Ready. Enter a task.");Reveal();input.Focus();input.SelectAll();}
         }
         base.WndProc(ref m);
     }
@@ -167,33 +175,15 @@ class Desktop : Form {
         var timer=new System.Windows.Forms.Timer{Interval=3200};
         timer.Tick+=delegate {timer.Dispose();if(marker==current)ClearMark();};timer.Start();
     }
-    void Silence(){
-        if(speech==null)return;
-        var s=speech;speech=null;s.RecognizeAsyncCancel();s.Dispose();mic.Text="Dictate";
-    }
-    void Dictate(){
-        if(speech!=null){Silence();return;}
-        Stop("Listening for one sentence. Review the transcript before starting.");
-        try {
-            var s=speech=new SpeechRecognitionEngine();
-            s.LoadGrammar(new DictationGrammar()); s.SetInputToDefaultAudioDevice();
-            s.RecognizeCompleted+=delegate(object sender,RecognizeCompletedEventArgs e){
-                if(speech!=s || IsDisposed)return;
-                BeginInvoke((Action)delegate {
-                    if(speech!=s)return;
-                    if(e.Error==null && !e.Cancelled && e.Result!=null)input.AppendText(" "+e.Result.Text);
-                    Silence();output.Text="Review your request, then press Start.";
-                });
-            };
-            s.RecognizeAsync(RecognizeMode.Single);mic.Text="Mute";
-        }catch(Exception ex){Silence();output.Text="Windows speech unavailable. "+ex.Message;}
-    }
-    void Stop(string msg){
+    int stopGeneration;
+    void Stop(string msg,bool retainMic=false){
+        stopGeneration++;
         if(active!=null){active.Cancel();active.Dispose();active=null;}
-        Quiet();originalFrame=null;history=null;Silence();ClearMark();pending=null;approve.Enabled=false;
+        Quiet();originalFrame=null;history=null;if(!retainMic || !sticky)Silence();ClearMark();pending=null;approve.Enabled=false;
         LockSetup(false);
-        run.Text="Start";output.Text=msg;
-        if(!Visible && !Disposing && IsHandleCreated)Reveal();
+        run.Text="Run";output.Text=msg;
+        if(msg.Length>0 && !Disposing)Expand();
+        if(!Visible && !Disposing && IsHandleCreated && !inTest)Reveal();
     }
     internal static string Sample(){
         using(var b=new Bitmap(256,256))
@@ -207,6 +197,7 @@ class Desktop : Form {
     }
     async void TestProvider(){
         Stop("");
+        Expand();if(!Ready())return;
         active=new CancellationTokenSource();
         var ct=active.Token;
         LockSetup(true);
@@ -239,6 +230,14 @@ class Desktop : Form {
             Hide();await Task.Delay(250,ct);
             var window=GetForegroundWindow();
             string name=AppName(window);
+            if(Smart && shortcut.Automatic(name)){
+                if(window!=GetForegroundWindow() || ModifierHeld() || ct.IsCancellationRequested){
+                    Stop("Input changed. Shortcut cancelled.");return;
+                }
+                SendKeys.SendWait(shortcut.Keys);
+                if(!ct.IsCancellationRequested)Finish("Shortcut sent to "+name+".");
+                return;
+            }
             Reveal();
             if(!shortcut.Allowed(name)){Stop("This shortcut needs a supported browser in front.");return;}
             var answer=MessageBox.Show(this,shortcut.Hint+"\nTarget application: "+name+"\nNo screenshot or network request. Continue?",
@@ -254,20 +253,22 @@ class Desktop : Form {
         }catch(Exception ex){if(!ct.IsCancellationRequested)Stop(ex.Message);}
     }
     void StartTask(){
-        Stop("");
+        Stop("",true);
+        Expand();
         if(String.IsNullOrWhiteSpace(input.Text)){output.Text="Describe the task first.";return;}
         var local=Shortcut.Match(input.Text);
         if(local!=null){Offline(local);return;}
         chosen=screens[display.SelectedIndex];
         if(!SameDisplay()){Stop("Display layout changed. Reopen GlideDesk.");return;}
         sessionProvider=provider.Text;
-        if(sessionProvider!="Ollama" && secret.Text.Trim()==""){output.Text="Enter your "+sessionProvider+" API key beside the model.";return;}
+        if(!Ready())return;
+        int generation=stopGeneration;
         if(MessageBox.Show(this,"Each step sends the entire selected display ("+display.Text+"), your instructions and step history to "+
-            (sessionProvider=="Ollama"?"Ollama on this PC":sessionProvider+" (cloud API, charges may apply)")+". Close private content first. Up to 12 steps. Continue?",
-            "Screen access",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+            (sessionProvider=="Ollama"?"Ollama on this PC":"Google Gemini using the project you confirmed is unbilled")+". Close private content first. Up to 8 steps. Continue?",
+            "Screen access",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK || generation!=stopGeneration)return;
         active=new CancellationTokenSource();turns=0;history="";
         LockSetup(true);
-        run.Text="Restart"; Observe(active.Token);
+        run.Text="Run"; autoScrolls=0; Observe(active.Token);
     }
     static string Snapshot(Rectangle r){
         using(var b=new Bitmap(r.Width,r.Height))
@@ -297,7 +298,7 @@ class Desktop : Form {
     }
     async void Observe(CancellationToken ct){
         try{
-            if(++turns>12){Stop("12-step limit reached. Review and restart if needed.");return;}
+            if(++turns>8){Stop("8-step limit reached. Review and restart if needed.");return;}
             ClearMark();Hide();await Task.Delay(550,ct);
             if(!SameDisplay()){Stop("Display layout changed. Reopen GlideDesk.");return;}
             focus=GetForegroundWindow();screen=chosen.Bounds;
@@ -307,9 +308,24 @@ class Desktop : Form {
             string image=Snapshot(screen);
             if(image==originalFrame){Finish("Screen unchanged. Stopped before sending a duplicate image.");return;}
             originalFrame=image;
-            Reveal();output.Text="Step "+turns+"   /   12    Reading the screen…";
+            Reveal();output.Text=sessionProvider+"   Step "+turns+"   /   8    Reading the screen…";
             string prompt=input.Text;
-            var s=await Planner.Next(model.Text.Trim(),prefs.Text+"\nTask: "+prompt+"\nHistory: "+history,image,Guide,sessionProvider,secret.Text.Trim(),ct);
+            string request=prefs.Text+"\nTask: "+prompt+"\nHistory: "+history;
+            Step s;
+            try{
+                s=await Planner.Next(sessionProvider=="Ollama" && provider.Text=="Gemini"?"qwen3-vl:4b":model.Text.Trim(),
+                    request,image,Guide,sessionProvider,sessionProvider=="Gemini"?secret.Text.Trim():"",ct);
+            }catch(QuotaException){
+                if(ct.IsCancellationRequested)return;
+                if(sessionProvider!="Gemini")throw;
+                var choice=MessageBox.Show(this,"Gemini quota reached. Use local Ollama (qwen3-vl:4b) for this screen and the rest of this task? Only choose Yes if you installed the local model.",
+                    "Local fallback",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+                if(ct.IsCancellationRequested)return;
+                if(choice!=DialogResult.Yes){Stop("Quota reached. No further requests.");return;}
+                sessionProvider="Ollama";
+                s=null;
+            }
+            if(s==null)s=await Planner.Next("qwen3-vl:4b",request,image,Guide,sessionProvider,"",ct);
             if(ct.IsCancellationRequested)return;
             if(prompt!=input.Text){Stop("Request edited. Start again to use your correction.");return;}
             if(s.action=="done" || s.action=="ask"){Finish(s.reason);return;}
@@ -323,21 +339,32 @@ class Desktop : Form {
             if(Preview){
                 var point=spot;
                 bool highlight=s.x.HasValue && s.action!="type" && s.action!="key";
-                Stop("Dry run | "+s);
+                Stop("Dry run | "+s,true);
                 if(highlight)Mark(point);
                 Say(s.reason);return;
             }
-            pending=s;output.Text=s.ToString();Say(s.reason);
+            pending=s;output.Text=s.ToString();
+            if(Smart && CanScroll(s,focus,target)){
+                output.Text="Smart scroll in 1.2 seconds. Move the mouse or press Stop to cancel.";
+                var start=Cursor.Position;
+                await Task.Delay(1200,ct);
+                if(ct.IsCancellationRequested)return;
+                if(start!=Cursor.Position){Stop("Pointer moved. Scroll cancelled.");return;}
+                autoScrolls++;
+                Apply(true);return;
+            }
+            Say(s.reason);
             approve.Text=s.action=="point"?"I did it • Next":"Review and apply";approve.Enabled=true;
         } catch(Exception ex){if(!ct.IsCancellationRequested)Stop("Cannot continue. "+ex.GetBaseException().Message+" Check the model and connection.");}
     }
-    async void Apply(){
+    async void Apply(bool automatic=false){
         if(pending==null || active==null || Preview || (Guide && pending.action!="point"))return;
         Quiet();
         var ct=active.Token;var s=pending;approve.Enabled=false;pending=null;ClearMark();
         try{
             if(s.action!="point"){
-                var confirm=MessageBox.Show(this,s+"\n\nApply this one step?","Check the target and full text",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+                if(automatic && (!Smart || (s.action!="up" && s.action!="down"))){Stop("Approval required.");return;}
+                var confirm=automatic?DialogResult.Yes:MessageBox.Show(this,s+"\n\nApply this one step?","Check the target and full text",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
                 if(ct.IsCancellationRequested)return;
                 if(confirm!=DialogResult.Yes){Stop("Step declined.");return;}
                 var cursor=Cursor.Position;
@@ -359,6 +386,7 @@ class Desktop : Form {
                 } else if(s.action=="key") SendKeys.SendWait(s.value=="space"?" ":"{"+s.value.ToUpperInvariant()+"}");
                 else {
                     if(target==IntPtr.Zero)throw new Exception("No target window.");
+                    if(automatic && !ScrollWindow(focus,target)){Stop("Browser target changed.");return;}
                     Cursor.Position=spot;
                     if(s.action=="up" || s.action=="down")mouse_event(0x800,0,0,s.action=="up"?360:-360,UIntPtr.Zero);
                     else for(int i=0;i<(s.action=="double"?2:1);i++){
@@ -371,13 +399,39 @@ class Desktop : Form {
             history+="\n"+s;Observe(ct);
         }catch(Exception ex){if(!ct.IsCancellationRequested)Stop(ex.Message);}
     }
+    void Render(string path){
+        using(var image=new Bitmap(Width,Height)){
+            DrawToBitmap(image,ClientRectangle);
+            image.Save(path,ImageFormat.Png);
+        }
+    }
+    bool CheckLayout(){
+        foreach(Control c in Controls)if(c.Visible && !ClientRectangle.Contains(c.Bounds))return false;
+        return true;
+    }
     bool CheckModes(){
+        mode.SelectedIndex=0;
+        Heard("next tab",1,2);
+        if(input.Text!="")return false;
+        Heard("Hey Glide",1,2);Heard("next tab",1,2);
+        if(!output.Text.Contains("Ctrl + Tab"))return false;
+        Heard("stop",1,2);
+        if(!output.Text.Contains("Microphone off"))return false;
         foreach(int index in new[]{0,1}){
             mode.SelectedIndex=index;
             input.Text="next tab";
             StartTask();
             if(!output.Text.Contains("Ctrl + Tab") || active!=null || pending!=null || approve.Enabled || originalFrame!=null)return false;
         }
+        mode.SelectedIndex=3;
+        if(!Smart || free.Checked || Ready())return false;
+        secret.Text="test-only";
+        if(Ready())return false;
+        free.Checked=true;
+        if(!Ready())return false;
+        secret.Clear();
+        if(free.Checked)return false;
+        if(Routine(new Step{action="click"},0) || Routine(new Step{action="down"},2) || !Routine(new Step{action="up"},1))return false;
         mode.SelectedIndex=2;
         input.Text="Describe my screen";
         StartTask();
@@ -385,13 +439,21 @@ class Desktop : Form {
     }
     [STAThread] static int Main(string[] args){
         try{if(!SetProcessDpiAwarenessContext(new IntPtr(-4)))SetProcessDPIAware();}catch(EntryPointNotFoundException){SetProcessDPIAware();}Application.EnableVisualStyles();
-        if(args.Length>0 && args[0]=="--test"){using(var d=new Desktop(true))using(var b=new Bitmap(d.Width,d.Height)){d.ShowInTaskbar=false;d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-20000,-20000);d.Show();d.Update();d.DrawToBitmap(b,new Rectangle(0,0,d.Width,d.Height));if(args.Length>1)b.Save(args[1],ImageFormat.Png);if(!d.CheckModes())return 16;}return Tests.Run();}
+        if(args.Length>0 && args[0]=="--speech-test")return CheckSpeechEngine()?0:18;
+        if(args.Length>0 && args[0]=="--test"){
+            using(var d=new Desktop(true)){
+                d.ShowInTaskbar=false;
+                d.Location=new Point(-20000,-20000);
+                d.Show();d.Update();
+                if(d.Height!=Small || d.secret.Visible || !d.input.Visible)return 19;
+                if(args.Length>2)d.Render(args[2]);
+                d.Expand();d.Update();
+                if(!d.secret.Visible || !d.CheckLayout())return 20;
+                if(args.Length>1)d.Render(args[1]);
+                if(!d.CheckModes())return 16;
+            }
+            return Tests.Run();
+        }
         Application.Run(new Desktop());return 0;
     }
 }
-
-
-
-
-
-
