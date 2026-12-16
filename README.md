@@ -1,6 +1,6 @@
 # GlideDesk
 
-A floating Windows assistant for navigating the desktop by voice or text. Drag **Glide** to move the bar. Use **Options** for controls and **Fold** to return to the compact view.
+A floating Windows assistant for navigating the desktop by voice or text. Drag **Glide** to move the bar. Use the sliders button on the right to open or collapse **Options**. The mint **Run** button starts a task. The red **Stop** button cancels it and mutes the microphone.
 
 ![Floating command bar](bar.png)
 
@@ -57,7 +57,7 @@ Continuous and wake modes listen locally while **Live** is visible. They can mis
 | new tab, next tab, previous tab | Chrome, Edge, Firefox, Brave, Opera and Vivaldi |
 | zoom in, zoom out, reset zoom, find on page | Same browsers |
 
-Exact phrases ignore case, extra whitespace and trailing periods. The label in Options shows **OFFLINE** or **VISION**. Local commands bypass screenshots and model calls. Other tasks require screen consent and a provider. Browser checks use the process name and cannot verify the selected tab.
+Exact phrases ignore case, extra whitespace and trailing periods. The status line in Options shows **Offline** or **Vision**. Local commands bypass screenshots and model calls. Other tasks require screen consent and a provider. Browser checks use the process name and cannot verify the selected tab.
 
 Smart still asks before **new tab** and **find on page**. Local shortcuts target the foreground app. The display selector only affects vision tasks.
 

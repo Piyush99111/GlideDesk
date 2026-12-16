@@ -17,7 +17,7 @@ partial class Desktop : Form {
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags,int x,int y,int data,UIntPtr extra);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
-    static readonly Color Ink=Color.FromArgb(21,25,37), PanelColor=Color.FromArgb(39,46,64), Mint=Color.FromArgb(117,234,198);
+    static readonly Color Ink=Color.FromArgb(16,20,30), PanelColor=Color.FromArgb(34,40,55), Mint=Color.FromArgb(124,239,207);
     TextBox input, output, model, secret, prefs;
     Button run, mic, approve;
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
@@ -50,7 +50,8 @@ partial class Desktop : Form {
         free.Enabled=!locked && provider.Text=="Gemini";
         check.Enabled=save.Enabled=mode.Enabled=display.Enabled=provider.Enabled=model.Enabled=prefs.Enabled=!locked;
         secret.Enabled=!locked && provider.Text=="Gemini";
-        model.Enabled=!locked && provider.Text=="Ollama";
+        model.ReadOnly=provider.Text!="Ollama";
+        model.ForeColor=model.ReadOnly?Soft:Color.White;
     }
     ComboBox provider;
     Button check;
@@ -73,31 +74,31 @@ partial class Desktop : Form {
         Controls.Add(c);return c;
     }
     Button Btn(string name,int x,int y,int w,EventHandler fn) {
-        var b=Put(new Button(),name,x,y,w,35);b.Click+=fn;return b;
+        var b=Put(new ActionButton(),name,x,y,w,35);b.Click+=fn;return b;
     }
     Desktop(bool testing=false) {
         inTest=testing;
         Text="GlideDesk   /   Windows assistant"; TopMost=true;
         AutoScaleMode=AutoScaleMode.None; FormBorderStyle=FormBorderStyle.None;
-        MaximizeBox=false; BackColor=Ink; Font=new Font("Segoe UI",10);
+        MaximizeBox=false; BackColor=Ink; Font=Face(15);
         ClientSize=new Size(490,530);
         var brand=Put(new Label(),"GLIDE  /  DESK",18,14,165,28);
         brand.Font=new Font("Segoe UI",13,FontStyle.Bold);brand.ForeColor=Mint;brand.BackColor=Ink;
-        mode=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",180,11,135,30);
+        mode=Put(new Picker{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",180,11,135,30);
         mode.Items.AddRange(new object[]{"Guide","Dry run","Supervised","Smart"});
         mode.SelectedIndex=0;mode.AccessibleName="Control mode";
-        display=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",18,128,267,30);
+        display=Put(new Picker{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",18,128,267,30);
         display.AccessibleName="Display to share";
         screens=Screen.AllScreens;
         foreach(var d in screens){
             int index=display.Items.Add("Display "+(display.Items.Count+1)+"  /  "+d.Bounds.Width+"x"+d.Bounds.Height+(d.Primary?"  Main":""));
             if(d.Primary)display.SelectedIndex=index;
         }
-        spoken=Put(new CheckBox(),"Speak replies",295,128,176,30);
+        spoken=Put(new Switch(),"Speak replies",295,128,176,30);
         spoken.CheckedChanged+=delegate {if(!spoken.Checked)Quiet();};
         route=Put(new Label(),"",18,164,453,28);
         route.BackColor=Ink;route.ForeColor=Mint;
-        provider=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",325,11,146,30);
+        provider=Put(new Picker{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",325,11,146,30);
         provider.Items.AddRange(new object[]{"Gemini","Ollama"});
         provider.AccessibleName="Model provider";
         model=Put(new TextBox(),"",18,52,163,27);
@@ -121,13 +122,13 @@ partial class Desktop : Form {
         input=Put(new TextBox{Multiline=false},"",18,192,453,65);
         input.AccessibleName="Task or correction";
         input.TextChanged+=delegate {
-            route.Text=String.IsNullOrWhiteSpace(input.Text)?"Try 'next tab' or 'scroll down' offline":
-                Shortcut.Match(input.Text)!=null?"OFFLINE   /   No screen or API needed":"VISION   /   Screen access requested on Start";
+            route.Text=String.IsNullOrWhiteSpace(input.Text)?"Ready for a task":
+                Shortcut.Match(input.Text)!=null?"Offline   /   No screenshot needed":"Vision   /   Screen access required";
         };
-        route.Text="Try 'next tab' or 'scroll down' offline";
+        route.Text="Ready for a task";
         input.KeyDown+=delegate(object sender,KeyEventArgs e){
             if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;StartTask();}
-        }; input.TextChanged+=delegate {if(active!=null)Stop("Task edited. Press Start to re-plan.");};
+        }; input.TextChanged+=delegate {if(active!=null)Stop("Task edited. Press Run to re-plan.");};
         mic=Btn("Mic",18,269,99,delegate {});
         run=Btn("Start",125,269,130,delegate {StartTask();});run.BackColor=Mint;run.ForeColor=Ink;
         Btn("Stop",263,269,95,delegate {Stop("Stopped. No further steps.");}).ForeColor=Color.LightSalmon;
@@ -140,7 +141,7 @@ partial class Desktop : Form {
         BuildBar(brand,hint,help);
         provider.SelectedIndex=0;
         mode.SelectedIndex=3;
-        output.Text="Smart runs simple browser navigation locally. Other actions require review. Select Options for voice and models.";
+        output.Text="Try a browser command like 'next tab' without an API key. For screen tasks, add a key or select Ollama.";
         mode.SelectedIndexChanged+=delegate {
             output.Text=Guide?"Follow the instructions yourself. GlideDesk will only point and explain.":
                 Preview?"Preview one proposed action without sending any mouse or keyboard input. Vision tasks still share the selected display.":
@@ -406,7 +407,12 @@ partial class Desktop : Form {
         }
     }
     bool CheckLayout(){
-        foreach(Control c in Controls)if(c.Visible && !ClientRectangle.Contains(c.Bounds))return false;
+        foreach(Control c in Controls){
+            if(!c.Visible)continue;
+            if(!ClientRectangle.Contains(c.Bounds))return false;
+            foreach(Control other in Controls)
+                if(other!=c && other.Visible && other.Bounds.IntersectsWith(c.Bounds))return false;
+        }
         return true;
     }
     bool CheckModes(){
@@ -450,6 +456,15 @@ partial class Desktop : Form {
                 d.Expand();d.Update();
                 if(!d.secret.Visible || !d.CheckLayout())return 20;
                 if(args.Length>1)d.Render(args[1]);
+                d.input.Text="Show me the next step";
+                d.output.Text=new string('a',400);
+                d.approve.Enabled=true;
+                if(!d.approve.Visible || !d.CheckLayout() || d.output.ScrollBars!=ScrollBars.Vertical)return 21;
+                d.LayoutBar(false);
+                if(d.approve.Visible || !d.CheckLayout())return 22;
+                d.Expand();
+                if(!d.approve.Visible)return 23;
+                d.approve.Enabled=false;d.input.Clear();
                 if(!d.CheckModes())return 16;
             }
             return Tests.Run();
