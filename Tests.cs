@@ -22,6 +22,17 @@ static class Tests {
             try{Planner.Endpoint("other");return 7;}catch(ArgumentException){}
             using(var stream=new System.IO.MemoryStream(Convert.FromBase64String(Desktop.Sample())))
             using(var b=new Bitmap(stream))if(b.GetPixel(128,128).B<240 || b.GetPixel(128,128).R>20)return 8;
+            string[] shortcuts={"next tab","previous tab","new tab","zoom in","zoom out","reset zoom","find on page",
+                "scroll down","scroll up","page up","page down","go to top","go to bottom"};
+            foreach(var phrase in shortcuts){
+                var match=Shortcut.Match(phrase);
+                if(match==null || !match.Allowed("Chrome") || match.Keys.Length==0)return 9;
+                if(match.BrowserOnly && match.Allowed("notepad"))return 10;
+            }
+            foreach(var phrase in new[]{"next tab and send","press enter","type hello","next tab\nzoom out","close tab","^t",""})
+                if(Shortcut.Match(phrase)!=null)return 11;
+            if(Shortcut.Match("  NEXT   tab. ").Keys!="^{TAB}" || Shortcut.Match("page down").Keys!="{PGDN}")return 12;
+            if(Shortcut.Match("new tab").Allowed("fakechrome") || !Shortcut.Match("scroll up").Allowed("notepad"))return 13;
             return 0;
         }catch(Exception){return 4;}
     }

@@ -86,3 +86,32 @@ public static class Planner {
         }
     }
 }
+
+// Only exact user phrases can select these shortcuts. Model output never enters this table.
+internal sealed class Shortcut {
+    public readonly string Keys, Hint;
+    public readonly bool BrowserOnly;
+    Shortcut(string keys,string hint,bool browser=false){
+        Keys=keys; Hint=hint; BrowserOnly=browser;
+    }
+    public bool Allowed(string process){
+        return !BrowserOnly || Array.IndexOf(new[]{"chrome","msedge","firefox","brave","opera","vivaldi"},process.ToLowerInvariant())>=0;
+    }
+    public static Shortcut Match(string request) {
+        string phrase=System.Text.RegularExpressions.Regex.Replace(request.Trim(),@"\s+"," ").TrimEnd('.').ToLowerInvariant();
+        switch(phrase){
+            case "scroll down": case "page down": return new Shortcut("{PGDN}","Press Page Down.");
+            case "scroll up": case "page up": return new Shortcut("{PGUP}","Press Page Up.");
+            case "go to top": return new Shortcut("^{HOME}","Press Ctrl + Home.");
+            case "go to bottom": return new Shortcut("^{END}","Press Ctrl + End.");
+            case "next tab": return new Shortcut("^{TAB}","Press Ctrl + Tab.",true);
+            case "previous tab": return new Shortcut("^+{TAB}","Press Ctrl + Shift + Tab.",true);
+            case "new tab": return new Shortcut("^t","Press Ctrl + T.",true);
+            case "zoom in": return new Shortcut("^=","Press Ctrl + equals.",true);
+            case "zoom out": return new Shortcut("^-","Press Ctrl + minus.",true);
+            case "reset zoom": return new Shortcut("^0","Press Ctrl + 0.",true);
+            case "find on page": return new Shortcut("^f","Press Ctrl + F.",true);
+            default: return null;
+        }
+    }
+}
