@@ -20,7 +20,9 @@ class Desktop : Form {
     static readonly Color Ink=Color.FromArgb(21,25,37), PanelColor=Color.FromArgb(39,46,64), Mint=Color.FromArgb(117,234,198);
     TextBox input, output, model, secret, prefs;
     Button run, mic, approve;
-    CheckBox guide, cloud;
+    CheckBox guide;
+    ComboBox provider;
+    Button check;
     CancellationTokenSource active;
     SpeechRecognitionEngine speech;
     Form marker;
@@ -30,7 +32,7 @@ class Desktop : Form {
     Point spot;
     string history, originalFrame;
     int turns;
-    bool cloudSession;
+    string sessionProvider;
     readonly string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GlideDesk","preferences.txt");
     T Put<T>(T c,string label,int x,int y,int w,int h) where T:Control {
         c.Text=label; c.SetBounds(x,y,w,h);
@@ -50,13 +52,19 @@ class Desktop : Form {
         var brand=Put(new Label(),"GLIDE  /  DESK",18,14,165,28);
         brand.Font=new Font("Segoe UI",13,FontStyle.Bold);brand.ForeColor=Mint;brand.BackColor=Ink;
         guide=Put(new CheckBox(),"Guide only",205,11,110,30);guide.Checked=true;
-        cloud=Put(new CheckBox(),"OpenAI cloud",325,11,146,30);
-        model=Put(new TextBox(),"qwen3-vl:4b",18,52,212,27);
-        secret=Put(new TextBox(),"",240,52,231,27);secret.UseSystemPasswordChar=true;secret.Enabled=false;
-        secret.AccessibleName="OpenAI API key";model.AccessibleName="Vision model";
-        cloud.CheckedChanged+=delegate {
-            secret.Enabled=cloud.Checked; model.Text=cloud.Checked?"gpt-4o-mini":"qwen3-vl:4b";
-            output.Text=cloud.Checked?"Enter an OpenAI API key in the right field. Cloud requests can incur charges.":"Local Ollama • Start a vision model before running.";
+        provider=Put(new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat},"",325,11,146,30);
+        provider.Items.AddRange(new object[]{"Gemini","Ollama","OpenAI"});
+        provider.AccessibleName="Model provider";
+        model=Put(new TextBox(),"",18,52,163,27);
+        secret=Put(new TextBox(),"",190,52,190,27);secret.UseSystemPasswordChar=true;
+        model.AccessibleName="Vision model";
+        check=Btn("Test",390,49,81,delegate {TestProvider();});
+        provider.SelectedIndexChanged+=delegate {
+            string name=provider.Text;
+            secret.Clear();secret.Enabled=name!="Ollama";
+            secret.AccessibleName=name+" API key";
+            model.Text=name=="Gemini"?"gemini-3.8-flash":name=="OpenAI"?"gpt-4o-mini":"qwen3-vl:4b";
+            output.Text=secret.Enabled?"Enter your "+name+" API key beside the model. Test sends a sample image only. API charges may apply.\r\nType a task or use Dictate. Demo works offline.":"Start Ollama with a vision model. Select Test to send a sample image to this PC.";
         };
         prefs=Put(new TextBox(),!testing && File.Exists(config)?File.ReadAllText(config):"Give concise instructions in English.",18,88,366,26);
         prefs.AccessibleName="Custom instructions";
@@ -74,6 +82,7 @@ class Desktop : Form {
             "Write a task above or select Dictate. Guide only shows where to act. Uncheck it to approve individual actions.\r\nLocal mode requires Ollama. Try Demo without a model.",18,253,453,104);
         approve=Btn("Approve step",18,370,214,delegate {Apply();});approve.Enabled=false;
         var hint=Put(new Label(),"Ctrl+Alt+G   Show   /   Ctrl+Alt+S   Stop",242,367,237,55);hint.BackColor=Ink;hint.ForeColor=Mint;
+        provider.SelectedIndex=0;
         if(testing)return; Shown+=delegate {
             if(!RegisterHotKey(Handle,1,3,71) | !RegisterHotKey(Handle,2,3,83))
                 output.AppendText("\r\nShortcut conflict. Use the window buttons.");
@@ -125,20 +134,43 @@ class Desktop : Form {
     void Stop(string msg){
         if(active!=null){active.Cancel();active.Dispose();active=null;}
         Silence();ClearMark();pending=null;approve.Enabled=false;
-        guide.Enabled=cloud.Enabled=model.Enabled=prefs.Enabled=true;secret.Enabled=cloud.Checked;
+        check.Enabled=guide.Enabled=provider.Enabled=model.Enabled=prefs.Enabled=true;secret.Enabled=provider.Text!="Ollama";
         run.Text="Start";output.Text=msg;
         if(!Visible && !Disposing && IsHandleCreated)Reveal();
+    }
+    internal static string Sample(){
+        using(var b=new Bitmap(256,256))
+        using(var g=Graphics.FromImage(b))
+        using(var stream=new MemoryStream()){
+            g.Clear(Color.White);
+            g.FillEllipse(Brushes.Blue,48,48,160,160);
+            b.Save(stream,ImageFormat.Jpeg);
+            return Convert.ToBase64String(stream.ToArray());
+        }
+    }
+    async void TestProvider(){
+        Stop("");
+        active=new CancellationTokenSource();
+        var ct=active.Token;
+        check.Enabled=guide.Enabled=provider.Enabled=model.Enabled=prefs.Enabled=secret.Enabled=false;
+        output.Text="Testing with a sample image. Your desktop is not captured.";
+        try {
+            var s=await Planner.Next(model.Text.Trim(),"Identify the color and shape in the image. Use action done and give just the English color and shape in reason.",Sample(),true,provider.Text,secret.Text.Trim(),ct);
+            if(ct.IsCancellationRequested)return;
+            string answer=s.reason.ToLowerInvariant();
+            Stop(answer.Contains("blue") && answer.Contains("circle")?"Connected. Model recognized the blue circle. Ready for a task.":"Connected, but the image check was inconclusive. Try another vision model.");
+        }catch(Exception ex){if(!ct.IsCancellationRequested)Stop(ex.GetBaseException().Message);}
     }
     void StartTask(){
         Stop("");
         if(String.IsNullOrWhiteSpace(input.Text)){output.Text="Describe the task first.";return;}
-        cloudSession=cloud.Checked;
-        if(cloudSession && secret.Text.Trim()==""){output.Text="Enter your OpenAI API key at the top right.";return;}
+        sessionProvider=provider.Text;
+        if(sessionProvider!="Ollama" && secret.Text.Trim()==""){output.Text="Enter your "+sessionProvider+" API key beside the model.";return;}
         if(MessageBox.Show(this,"Each step sends the entire primary display, your instructions and step history to "+
-            (cloudSession?"OpenAI (paid API)":"Ollama on this PC")+". Close private content first. Up to 12 steps. Continue?",
+            (sessionProvider=="Ollama"?"Ollama on this PC":sessionProvider+" (cloud API, charges may apply)")+". Close private content first. Up to 12 steps. Continue?",
             "Screen access",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
         active=new CancellationTokenSource();turns=0;history="";
-        guide.Enabled=cloud.Enabled=model.Enabled=prefs.Enabled=secret.Enabled=false;
+        check.Enabled=guide.Enabled=provider.Enabled=model.Enabled=prefs.Enabled=secret.Enabled=false;
         run.Text="Restart"; Observe(active.Token);
     }
     static string Snapshot(Rectangle r){
@@ -175,7 +207,7 @@ class Desktop : Form {
             string image=originalFrame=Snapshot(screen);
             Reveal();output.Text="Step "+turns+"   /   12    Reading the screen…";
             string prompt=input.Text;
-            var s=await Planner.Next(model.Text.Trim(),prefs.Text+"\nTask: "+prompt+"\nHistory: "+history,image,guide.Checked,cloudSession,secret.Text.Trim(),ct);
+            var s=await Planner.Next(model.Text.Trim(),prefs.Text+"\nTask: "+prompt+"\nHistory: "+history,image,guide.Checked,sessionProvider,secret.Text.Trim(),ct);
             if(ct.IsCancellationRequested)return;
             if(prompt!=input.Text){Stop("Request edited. Start again to use your correction.");return;}
             if(s.action=="done" || s.action=="ask"){Stop(s.reason);return;}

@@ -17,8 +17,11 @@ The build uses the Windows .NET Framework compiler. No NuGet packages are requir
 
 ## Connect a vision model
 
-- **Local (default)** — Install [Ollama](https://ollama.com/download/windows), start it and run `ollama pull qwen3-vl:4b`. The left field should match the installed model. The app expects an OpenAI-compatible vision chat endpoint on 127.0.0.1 port 11434 with JSON output support. Performance depends on your hardware.
-- **Cloud** — Check **OpenAI cloud**, enter your API key in the masked right field and choose a vision model supporting Chat Completions and JSON mode. API usage is billed separately. The key is kept in memory only. Never put keys in the task or preferences.
+- **Gemini (default)** — Get a [Gemini API key](https://aistudio.google.com/apikey) for your project. Leave Gemini selected, paste your key into the masked box beside `gemini-3.8-flash`, then click **Test**. The test sends a generated blue circle and a fixed prompt to the selected model. It never captures your screen or uses your preferences. A successful check identifies the blue circle. Check your [API limits](https://aistudio.google.com/rate-limit) and billing separately from your Gemini app subscription.
+- **Local** — Install [Ollama](https://ollama.com/download/windows), start it and run `ollama pull qwen3-vl:4b`. The left field should match the installed model. The app expects an OpenAI-compatible vision chat endpoint on 127.0.0.1 port 11434 with JSON output support. Performance depends on your hardware.
+- **Cloud** — Select **OpenAI**, enter your API key in the masked right field and choose a vision model supporting Chat Completions and JSON mode. API usage is billed separately. The key is kept in memory only. Never put keys in the task or preferences.
+
+Changing providers clears the key field. Keys stay in memory for this session. There is no automatic fallback to another service. Gemini requests use [Google’s OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai) directly. No OpenAI account is needed for Gemini. A test uses one API request. Each task can use up to 12 more.
 
 ## First task
 
@@ -34,10 +37,10 @@ Desktop.cs hides the floating panel and captures the primary display. Planner.cs
 
 ## Limits and privacy
 
-This is an experimental personal project. Models can misread controls, follow malicious on-screen instructions or miss changes within a window. Approval and visual checks are imperfect. Avoid terminals, private data, credentials, payments, destructive actions and elevated windows. Stop cannot undo an action or recall data already sent. Cloud mode transmits the whole primary display to OpenAI. GlideDesk does not save screen images to disk.
+This is an experimental personal project. Models can misread controls, follow malicious on-screen instructions or miss changes within a window. Approval and visual checks are imperfect. Avoid terminals, private data, credentials, payments, destructive actions and elevated windows. Stop cannot undo an action or recall data already sent. Cloud tasks transmit the whole primary display to the provider you select (Google or OpenAI). Avoid private information, especially on free tiers where inputs may be used to improve products. GlideDesk does not save screen images to disk.
 
 Speech requires an installed Windows recognizer for your language. Dictation uses one utterance at a time. There is no continuous voice streaming, unattended execution, drag support or secondary-monitor targeting. Text entry uses Windows SendKeys and may vary by layout. A shortcut conflict is reported on startup.
 
 ## Verification
 
-`build.cmd test` constructs the form offscreen and runs offline fixtures for model response decoding, coordinate mapping, malformed actions, disallowed keys, multiline text rejection and request formatting. These checks do not exercise a live model, microphone or actual desktop input.
+`build.cmd test` constructs the form offscreen and runs offline fixtures for model response decoding, coordinate mapping, malformed actions, disallowed keys, multiline text rejection request formatting, endpoint selection and sample image generation. These checks do not exercise a live model, microphone or actual desktop input.

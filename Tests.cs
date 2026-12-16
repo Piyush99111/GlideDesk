@@ -17,6 +17,11 @@ static class Tests {
             }
             var body=Planner.Body("mock","test","AAAA",true);
             if(!body.Contains("GUIDE") || !body.Contains("base64,AAAA"))return 3;
+            if(Planner.Endpoint("Gemini")!="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")return 5;
+            if(new Uri(Planner.Endpoint("OpenAI")).Host!="api.openai.com" || !new Uri(Planner.Endpoint("Ollama")).IsLoopback)return 6;
+            try{Planner.Endpoint("other");return 7;}catch(ArgumentException){}
+            using(var stream=new System.IO.MemoryStream(Convert.FromBase64String(Desktop.Sample())))
+            using(var b=new Bitmap(stream))if(b.GetPixel(128,128).B<240 || b.GetPixel(128,128).R>20)return 8;
             return 0;
         }catch(Exception){return 4;}
     }

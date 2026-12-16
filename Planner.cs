@@ -57,14 +57,30 @@ public static class Planner {
         dynamic root=j.DeserializeObject(response);
         return Step.Parse((string)root["choices"][0]["message"]["content"]);
     }
-    public static async Task<Step> Next(string model,string task,string image,bool guide,bool cloud,string key,CancellationToken ct) {
-        string url=cloud?"https://api.openai.com/v1/chat/completions":"http://127.0.0.1:11434/v1/chat/completions";
+    public static string Endpoint(string provider) {
+        switch(provider) {
+            case "Gemini": return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+            case "OpenAI": return "https://api.openai.com/v1/chat/completions";
+            case "Ollama": return "http://127.0.0.1:11434/v1/chat/completions";
+            default: throw new ArgumentException("Unknown provider.");
+        }
+    }
+    public static async Task<Step> Next(string model,string task,string image,bool guide,string provider,string key,CancellationToken ct) {
+        string url=Endpoint(provider);
+        bool cloud=provider!="Ollama";
+        if(cloud && (String.IsNullOrWhiteSpace(key) || System.Text.RegularExpressions.Regex.IsMatch(key,@"\s")))
+            throw new Exception("Check the API key in the right field.");
         using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=cloud})) {
             client.Timeout=TimeSpan.FromSeconds(120);
             if(cloud) client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",key);
             using(var body=new StringContent(Body(model,task,image,guide),Encoding.UTF8,"application/json"))
             using(var r=await client.PostAsync(url,body,ct)) {
-                if(!r.IsSuccessStatusCode) throw new Exception("Model returned HTTP "+(int)r.StatusCode+". Check model name, access and quota.");
+                if(!r.IsSuccessStatusCode) {
+                    int code=(int)r.StatusCode;
+                    string hint=code==429?"Check quota or try later.":code==401 || code==403?"Check API key and project permissions.":
+                        code==404?"Check model availability.":"Check model, key and vision support.";
+                    throw new Exception(provider+" HTTP "+code+". "+hint);
+                }
                 return Decode(await r.Content.ReadAsStringAsync());
             }
         }
